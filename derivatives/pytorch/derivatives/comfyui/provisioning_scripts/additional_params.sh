@@ -225,6 +225,7 @@ if [ -n "$CUI" ]; then
     REQUIRED_PACKS=(
         "https://github.com/Adudeguyman/ComfyUI-H3-Project-Suite|av numpy"   # latent-space chaining (H3 Context / Project Hub)
         "https://github.com/Luisacaotica/ComfyUI-MiniMaxH3Mod"               # RefMods (character adapters through conditioning)
+        "https://github.com/Fannovel16/ComfyUI-Frame-Interpolation|einops kornia scipy"   # RIFE → vgo-swap's 48 fps post step (no requirements.txt: skips its opencv-contrib, which would fight the image's opencv)
     )
     # the Project Suite refuses to load next to its ancestor pack
     if [ -d "$CN/ComfyUI-H3-Motion-Context" ]; then
@@ -254,6 +255,30 @@ if [ -n "$CUI" ]; then
     done
     echo "[additional_params] packs present: ${PACKS_OK[*]:-none}"
     [ ${#PACKS_MISSING[@]} -gt 0 ] && echo "[additional_params] WARN: packs MISSING: ${PACKS_MISSING[*]} — workflows using them will show missing node types"
+fi
+
+# ── 3e. Kandinsky 6 Video SR nodes (vgo-swap's ×2 upscale post step) ─────────
+# The pack's ComfyUI nodes live in the comfyui/ folder of kandinskylab/kandinsky-video-sr, so it
+# can't go through REQUIRED_PACKS: clone (or update) the repo to /workspace/uvai/ext and copy that
+# folder in as custom_nodes/kandinsky6-sr — the name vgo-swap checks for. Models: the @upscale group
+# in models.manifest (fetched detached in §6). vgo-swap still installs both itself if either is missing.
+if [ -n "$CUI" ]; then
+    K6SRC=/workspace/uvai/ext/kandinsky-video-sr; K6DST="$CUI/custom_nodes/kandinsky6-sr"
+    mkdir -p /workspace/uvai/ext
+    if [ -d "$K6SRC/.git" ]; then
+        timeout 60 git -C "$K6SRC" fetch -q --depth 1 origin 2>/dev/null \
+            && git -C "$K6SRC" reset -q --hard FETCH_HEAD 2>/dev/null
+    else
+        timeout 120 git clone -q --depth 1 https://github.com/kandinskylab/kandinsky-video-sr "$K6SRC" 2>/dev/null \
+            || echo "[additional_params] WARN: kandinsky-video-sr clone failed"
+    fi
+    if [ -f "$K6SRC/comfyui/__init__.py" ]; then
+        rm -rf "$K6DST" && cp -r "$K6SRC/comfyui" "$K6DST"
+        python3 -m pip install -q -r "$K6DST/requirements.txt" >/dev/null 2>&1
+        echo "[additional_params] kandinsky6-sr at $(git -C "$K6SRC" log -1 --format='%h %s' 2>/dev/null | cut -c1-60)"
+    else
+        echo "[additional_params] WARN: kandinsky6-sr nodes missing — vgo-swap will install them on first upscale"
+    fi
 fi
 
 # ── 4. mmx runner (headless MiniMax studio backend, port 8190) ───────────────
@@ -318,7 +343,8 @@ fi
 # (bash /workspace/uvai/comfy_update.sh --test vX.Y.Z), then change UVAI_COMFY_PIN here.
 UVAI_COMFY_PIN=v0.45.5   # tested 2026-11-17: all packs import, Qwen-Image 2.1 nodes present
 # Model groups from models.manifest (h3, swap, hybrid, krea also available). Add groups here.
-UVAI_MODEL_GROUPS="${MODEL_GROUPS:-qwen,essential}"
+# A MODEL_GROUPS in the template env replaces this list entirely — include upscale there too if you set it.
+UVAI_MODEL_GROUPS="${MODEL_GROUPS:-upscale,qwen,essential}"   # upscale = Kandinsky SR ×2 models for vgo-swap
 
 UVAI_RAW="https://raw.githubusercontent.com/uvai/base-image/main/derivatives/pytorch/derivatives/comfyui/provisioning_scripts"
 mkdir -p /workspace/uvai

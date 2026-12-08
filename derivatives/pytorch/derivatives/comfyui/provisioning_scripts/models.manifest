@@ -6,7 +6,7 @@
 #            https://...                       plain URL
 #   dest:    path under ComfyUI/models/. Aliases become symlinks (some workflows expect a subfolder).
 #            For gdrive entries dest and aliases are folders.
-#   @group:  only fetched when the group is in MODEL_GROUPS (template env; default h3,swap,qwen,essential,hybrid).
+#   @group:  only fetched when the group is in MODEL_GROUPS (template env; else additional_params.sh §6's default: upscale,qwen,essential).
 # Files already on disk are skipped, so the image's own MiniMax downloads are just linked where needed.
 
 # ── MiniMax H3 ───────────────────────────────────────────────────────────────
@@ -32,6 +32,17 @@ hf:Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors          
 # ── Essential LoRAs from Google Drive (folder "loras_essential") ─────────────
 # Everything in the folder lands in loras/ and is also linked into loras/Downloads/ (where the swap workflows look).
 gdrive:1bucZvxkyMZSR-tfDwwXg-HfBSg8DTJ0F   loras,loras/Downloads   @essential
+
+# ── Kandinsky 6 Video SR 2.0, distilled 2-step (vgo-swap: Post → Upscale ×2) ─
+# A Diffusers bundle; the Kandinsky6 nodes find it by these exact sub-paths under diffusion_models/.
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/transformer/diffusion_pytorch_model.safetensors   diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/transformer/diffusion_pytorch_model.safetensors   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/transformer/config.json            diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/transformer/config.json   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/vae/diffusion_pytorch_model.safetensors   diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/vae/diffusion_pytorch_model.safetensors   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/vae/config.json                    diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/vae/config.json   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/latent_upscaler/diffusion_pytorch_model.safetensors   diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/latent_upscaler/diffusion_pytorch_model.safetensors   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/latent_upscaler/config.json        diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/latent_upscaler/config.json   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/model_index.json                   diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/model_index.json   @upscale
+hf:kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/scheduler/scheduler_config.json    diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/scheduler/scheduler_config.json   @upscale
 
 # ── Qwen-Image 2.1 (ref2image / edit) ────────────────────────────────────────
 hf:Comfy-Org/Qwen-Image-2.1/diffusion_models/qwen_image_2.1_int8_convrot.safetensors          diffusion_models/qwen_image_2.1_int8_convrot.safetensors   @qwen
