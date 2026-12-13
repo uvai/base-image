@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # mmx_extras.sh — browser terminal + direct NAS output sync for the MiniMax instance.
+# v3.2: an encrypted share (e.g. /volume1/subgenula) is only used while it is UNLOCKED. Locked, its path
+#       is an empty plain folder that the share mounts over: the boot listed no neb* there and started
+#       again at neb1, and the sync wrote renders unencrypted into it (2026-12-13). Now the boot waits
+#       for the unlock before numbering the session, and every sync pass skips while it is locked.
 # v3.1: ssh key keeper installs the Mac key itself (Vast is sometimes late with it).
 # v3: the NAS setup runs as a fully detached worker (setsid+nohup) so it
 # survives Vast reaping the on-start process group mid-boot — the failure mode
@@ -119,6 +123,34 @@ for i in $(seq 1 12); do
 done
 [ -z "$NAS_UP" ] && { log "ERROR: NAS unreachable after 60s — no sync this session"; exit 1; }
 
+# is NAS_BASE usable? Prints OK, LOCKED (an encrypted share that isn't mounted — its path is then just
+# an empty plain folder under the mount point, never to be listed or written) or MISSING.
+share_state() {
+    eval "$NAS_SSH" "\"$NAS_USERHOST\"" "sh -s -- \"$NAS_BASE\"" <<'SEOF' 2>/dev/null
+b=$1; enc="$(dirname "$b")/@$(basename "$b")@"
+if [ -d "$enc" ] && ! awk -v m="$b" '$2 == m {f=1} END {exit !f}' /proc/mounts; then echo LOCKED
+elif [ -d "$b" ]; then echo OK
+else echo MISSING; fi
+SEOF
+}
+
+# wait for the share to be unlocked before numbering the session (counting the nebs of a locked share
+# finds none and starts again at neb1)
+SAID=""
+while :; do
+    ST=$(share_state)
+    case "$ST" in
+        OK) break ;;
+        LOCKED)
+            [ -z "$SAID" ] && { log "$NAS_BASE is LOCKED — unlock it (viewer or vgo dash); waiting"; SAID=1; }
+            echo "$(date '+%F %T') waiting: $NAS_BASE is locked — unlock it to start this session's folder" >> /workspace/nas_sync.log
+            sleep 30 ;;
+        MISSING) log "ERROR: $NAS_BASE missing on NAS — check NAS_DEST"; exit 1 ;;
+        *) sleep 15 ;;                                 # no answer: try again
+    esac
+done
+[ -n "$SAID" ] && log "$NAS_BASE is unlocked — carrying on"
+
 # session folder (sticky per instance)
 NEB_FILE=/root/.neb_session
 if [ -f "$NEB_FILE" ]; then
@@ -143,7 +175,10 @@ fi
 mkdir -p /workspace/ComfyUI/output
 log "sync loop starting -> $NAS_BASE/$NEB (every 60s)"
 while true; do
-    if eval rsync -a --partial -e "\"$NAS_SSH\"" \
+    ST=$(share_state)
+    if [ "$ST" = LOCKED ]; then                        # never write under the mount point of a locked share
+        echo "$(date '+%F %T') pass skipped: $NAS_BASE is locked — unlock it" >> /workspace/nas_sync.log
+    elif [ "$ST" = OK ] && eval rsync -a --partial -e "\"$NAS_SSH\"" \
         /workspace/ComfyUI/output/ "$NAS_USERHOST:$NAS_BASE/$NEB/" >/dev/null 2>&1; then
         echo "$(date '+%F %T') pass ok -> $NEB" >> /workspace/nas_sync.log
     else
